@@ -2,7 +2,8 @@
 # Testbank: draait de echte app-code (map windows/, gedeeld met android/) zonder scherm.
 # party = echte Party.kt tegen de echte server.js · torrent/film-server en bibliotheek met nagemaakte torrents en antwoorden.
 # k = kapotte antwoorden, tijdzones en geheimen in het foutenboekje.
-# Gebruik: testbank/run.sh [p] [t] [d] [k]   (niets = alles). Andere code testen: SRC=<repo-map> testbank/run.sh
+# s = tijd kiezen op de tijdlijn met de afstandsbediening (Android).
+# Gebruik: testbank/run.sh [p] [t] [d] [k] [s]   (niets = alles). Andere code testen: SRC=<repo-map> testbank/run.sh
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd); SRC=${SRC:-$R}; T=${TESTBANK_TMP:-/tmp/testbank}; mkdir -p "$T"; cd "$T"
 export LC_ALL=C.UTF-8; unset JAVA_TOOL_OPTIONS
@@ -14,5 +15,5 @@ export LC_ALL=C.UTF-8; unset JAVA_TOOL_OPTIONS
 [ -d "$R/party-server/node_modules" ] || (cd "$R/party-server" && npm i --no-save --no-package-lock --silent)
 W=$SRC/windows/src/main/kotlin/com/maluku/luku; CP=json-android:kotlinc/lib/kotlinx-coroutines-core-jvm.jar
 rm -rf out home; mkdir home
-kotlinc/bin/kotlinc -nowarn -cp $CP -d out "$R/testbank/stubs" "$R/testbank/Test.kt" "$W/party" "$W/torrent/TorrentEngine.kt" "$W/player/StreamServer.kt" "$W/data"
-java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Djava.awt.headless=true -Drepo="$R" -Duser.home="$T/home" -cp out:$CP:kotlinc/lib/kotlin-stdlib.jar:kotlinc/lib/kotlin-reflect.jar TestKt ${*:-p t d k}
+kotlinc/bin/kotlinc -nowarn -cp $CP -d out "$R/testbank/stubs" "$R/testbank/Test.kt" "$W/party" "$W/torrent/TorrentEngine.kt" "$W/player/StreamServer.kt" "$W/data" "$SRC/android/app/src/main/java/com/maluku/luku/player/Spoelen.kt"
+java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Djava.awt.headless=true -Drepo="$R" -Duser.home="$T/home" -cp out:$CP:kotlinc/lib/kotlin-stdlib.jar:kotlinc/lib/kotlin-reflect.jar TestKt ${*:-p t d k s}

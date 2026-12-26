@@ -33,12 +33,26 @@ Y
 tik() { for i in 1 2 3 4 5 6 7 8; do [ -n "$VOOR" ] && adb shell $VOOR; boom; xy=$(plek "$1"); 
     # Ligt de knop achter de zwevende menubalk? Dan tik je op het menu. Eerst verder schuiven.
     [ -n "$VEEG" ] && [ -n "$xy" ] && [ "${xy#* }" -gt 2000 ] && [ $i -lt 7 ] && { adb shell input swipe 500 1500 500 1000 400; sleep 2; continue; }
-    [ -n "$xy" ] && { adb shell input tap $xy; sleep 2; return 0; }; [ -n "$VEEG" ] && adb shell input swipe 500 1700 500 1000 250; sleep 1.5; done
+    [ -n "$xy" ] && { adb shell input tap $xy; sleep 2; return 0; }; [ -n "$VEEG" ] && adb shell input swipe ${VEEGT:-500 1700 500 1000 250}; sleep 1.5; done
   echo "NIET GEVONDEN: $1"; ziet; adb exec-out screencap -p > $S/mis-$n.png; MIS="$MIS [$1]"; return 1; }
 zie() { for i in $(seq 1 ${2:-10}); do boom; [ -n "$(plek "$1")" ] && return 0; sleep 1.5; done; echo "NIET GEZIEN: $1"; ziet; MIS="$MIS [zie $1]"; return 1; }
 terug() { adb shell input keyevent BACK; sleep 1.5; }
 speelt() { adb shell dumpsys audio | grep -A60 'players:' | grep "u/pid:$U/" | grep -c 'state:started'; }
 start() { adb shell am start -W -n $P/com.maluku.luku.MainActivity | grep -E "TotalTime|Error"; sleep 7; }
+
+# De tijd rechts onder in de speler, in seconden ("1:05 / 3:00" -> 65)
+tijd() { rm -f /tmp/u.xml; lees; python3 - <<'Y'
+import re
+try: m=re.search(r'text="(\d+):(\d\d) / \d+:\d\d"',open('/tmp/u.xml',encoding='utf8').read()); print(int(m[1])*60+int(m[2]) if m else -1)
+except Exception: print(-1)
+Y
+}
+klopt() { t=$(tijd); if [ "$t" -ge "$2" ] && [ "$t" -le "$3" ]; then echo "   tijdlijn goed: $1 ($t s)"; else echo "TIJDLIJN FOUT: $1: $t s, moet $2 tot $3 zijn"; ziet; adb exec-out screencap -p > $S/mis-tijdlijn-$n.png; MIS="$MIS [tijdlijn: $1]"; fi; }
+toets() { adb shell input keyevent "$@"; sleep 1; }
+keer() { python3 -c "print(' '.join(['$1']*$2))"; }
+# Knop echt ingedrukt houden (via het toetsenbord van de emulator): vast <knopcode> <seconden>
+vast() { d=$(adb shell getevent -pl 2>/dev/null | awk '/add device/{d=$NF} /KEY_RIGHT/{print d; exit}'); echo "   toetsenbord: $d"
+  adb shell "sendevent $d 1 $1 1; sendevent $d 0 0 0; sleep $2; sendevent $d 1 $1 0; sendevent $d 0 0 0"; sleep 1; }
 
 adb root; sleep 3; adb wait-for-device; adb shell settings put global hide_error_dialogs 1
 adb install -r /tmp/luku.apk || exit 1
@@ -69,6 +83,18 @@ adb shell input keyevent HOME; sleep 5; [ "$(speelt)" = 0 ] || { echo "SPEELT DO
 start; foto terug-in-speler; for i in 1 2 3; do boom; [ -n "$(plek "NepTor")" ] && break; terug; done; foto na-terug
 # Weg tijdens het laden: mag niet op de achtergrond met geluid beginnen
 VEEG=1 tik "Qbestand*" && { adb shell input keyevent HOME; sleep 9; [ "$(speelt)" = 0 ] || MIS="$MIS [begint op achtergrond]"; start; foto weg-tijdens-laden; }
+echo "=== tijdlijn met alleen pijltjes en OK (film duurt 3:00)"; adb shell am force-stop $P; adb shell wm size 1920x1080; adb shell wm density 320; start
+tik "Zoeken"; tik "Qfilm 1*"; sleep 3; lees; VEEGT="900 800 900 450 250"; if [ -n "$(plek "Hervat*")" ]; then tik "Hervat*"; else VEEG=1 tik "Afspelen*"; fi; sleep 3; VEEG=1 tik "1080p*"; VEEG=1 tik "Qbestand*"; sleep 16; lees
+grep -q ' / 3:00"' /tmp/u.xml && { echo "BEDIENING GING NIET VANZELF WEG"; ziet; MIS="$MIS [bediening blijft staan]"; }
+L=21; R=22; O=23
+toets $R; toets $O; foto tijdlijn-pauze; toets $(keer $L 20); klopt "20x links = begin" 0 0
+toets $R $R $R $R $R; klopt "5x rechts" 50 50; foto tijdlijn; toets $L $L; klopt "2x links" 30 30
+toets 19; toets 20; toets $R; klopt "omhoog, omlaag, 1x rechts" 40 40
+toets $(keer $R 20); klopt "stopt 10 s voor het einde" 170 170; toets $(keer $L 20); klopt "weer naar het begin" 0 0
+vast 106 0.8; klopt "rechts vasthouden" 30 90; toets $(keer $L 20)
+toets $O; sleep 8; toets $R $R $R; toets $O; klopt "3x rechts zonder bediening in beeld" 35 70
+[ "$(speelt)" = 0 ] || { echo "OK OP DE LIJN PAUZEERT NIET"; MIS="$MIS [ok op tijdlijn]"; }
+adb shell am force-stop $P; adb shell wm size reset; adb shell wm density reset; VEEGT=""; sleep 2; start
 echo "=== aapje op telefoon"; adb shell monkey -p $P --pct-syskeys 0 --pct-anyevent 0 --throttle 40 -s 11 -v 5000 | tail -3; foto aap-telefoon
 echo "=== aapje op tv-formaat (pijltjes)"; adb shell am force-stop $P; adb shell wm size 1920x1080; adb shell wm density 320; start; foto tv
 adb shell monkey -p $P --pct-syskeys 0 --pct-anyevent 0 --pct-nav 45 --pct-majornav 25 --throttle 40 -s 22 -v 5000 | tail -3; foto aap-tv

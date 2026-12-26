@@ -14,6 +14,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,6 +74,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -106,6 +109,7 @@ import com.maluku.luku.data.Video
 import com.maluku.luku.data.stillFor
 import com.maluku.luku.party.PartyPlace
 import com.maluku.luku.player.Players
+import com.maluku.luku.player.Spoelen
 import com.maluku.luku.torrent.TorrentStream
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -160,6 +164,12 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     var boost by remember { mutableIntStateOf(0) }
     var tracks by remember { mutableStateOf(Tracks.EMPTY) }
     val playFocus = remember { FocusRequester() }
+    // Tijd kiezen op de tijdlijn met de afstandsbediening: scrub = de tijd die je aan het kiezen bent
+    val spoelen = remember { Spoelen() }
+    var scrub by remember { mutableStateOf<Long?>(null) }
+    val barFocus = remember { FocusRequester() }
+    val barFocused = remember { booleanArrayOf(false) }
+    val barWanted = remember { booleanArrayOf(false) } // ◀▶ zonder bediening in beeld: de selectie moet op de lijn komen
     val enhancer = remember { arrayOfNulls<LoudnessEnhancer>(1) }
 
     var meta by remember(info.metaId) { mutableStateOf(app.stremio.cachedMeta(info.type, info.metaId)) }
@@ -169,6 +179,16 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     fun poke() {
         lastTouch = System.currentTimeMillis()
         controls = true
+    }
+
+    /** Klaar met kiezen op de tijdlijn: springen, of (spring = false) blijven waar je was. */
+    fun scrubKlaar(spring: Boolean) {
+        val t = if (spring) spoelen.los() else { spoelen.stop(); null }
+        scrub = null
+        if (t != null && !away[0] && error == null) {
+            player.seekTo(t)
+            pos = t // meteen goed in beeld, niet eerst even terug naar de oude plek
+        }
     }
 
     /** Opdracht van de groep uitvoeren (pauze/play/spoelen). */
@@ -319,6 +339,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             }
             if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
                 away[0] = true
+                scrubKlaar(false)
                 if (player.playWhenReady) {
                     if (!loadedOnce[0]) playOnReturn[0] = true // was nog aan het laden: straks gewoon beginnen
                     suppressUntil[0] = System.currentTimeMillis() + 1500 // niet doorsturen naar de party
@@ -444,7 +465,16 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             if (System.currentTimeMillis() - lastTouch >= 3900) { controls = false; more = false }
         }
     }
-    LaunchedEffect(controls, ready) { if (tv && controls && ready && panel == null) { delay(50); runCatching { playFocus.requestFocus() } } }
+    LaunchedEffect(controls, ready) {
+        if (!controls) barWanted[0] = false
+        else if (ready && panel == null) {
+            delay(50)
+            if (barWanted[0]) runCatching { barFocus.requestFocus() }
+            else if (tv) runCatching { playFocus.requestFocus() }
+        }
+    }
+    // Raakt het loslaten van de knop kwijt (sommige afstandsbedieningen), dan na 1,5 s zelf springen
+    LaunchedEffect(scrub, lastTouch) { if (scrub != null) { delay(1500); scrubKlaar(true) } }
     LaunchedEffect(panel) { panel?.let { lastPanel = it } }
     LaunchedEffect(buffering, ready) { if (ready && buffering) { delay(8_000); com.maluku.luku.data.ErrorLog.add("Speler", "film stond langer dan 8 tellen stil om te laden") } }
     LaunchedEffect(error) { error?.let { com.maluku.luku.data.ErrorLog.add("Speler", it) } }
@@ -489,8 +519,31 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     // Afstandsbediening
     val backDown = remember { booleanArrayOf(false) }
     DisposableEffect(Unit) {
-        com.maluku.luku.MainActivity.playerKeys = { e ->
+        com.maluku.luku.MainActivity.playerKeys = toets@{ e ->
             val down = e.action == KeyEvent.ACTION_DOWN
+            // Tijdlijn: ◀▶ kiest een tijd, loslaten = springen, OK = pauze/play (of meteen springen), Terug = toch niet
+            val zij = e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+            val okToets = e.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || e.keyCode == KeyEvent.KEYCODE_ENTER || e.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+            if ((zij || okToets) && ready && panel == null && error == null && !stalled) {
+                val opLijn = scrub != null || (controls && (barFocused[0] || barWanted[0]))
+                if (zij && (opLijn || !controls)) {
+                    if (down) {
+                        if (!controls) barWanted[0] = true
+                        locked = false
+                        scrub = spoelen.druk(e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT, e.repeatCount == 0, e.eventTime, e.eventTime - e.downTime, player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET } ?: 0L)
+                        poke()
+                    } else scrubKlaar(true)
+                    return@toets true
+                }
+                if (okToets && opLijn) {
+                    if (down && e.repeatCount == 0) {
+                        if (scrub != null) scrubKlaar(true) else player.playWhenReady = !player.playWhenReady
+                        poke()
+                    }
+                    return@toets true
+                }
+            }
+            if (e.keyCode == KeyEvent.KEYCODE_DPAD_UP || e.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) barWanted[0] = false
             when (e.keyCode) {
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { if (down) { player.playWhenReady = !player.playWhenReady; poke() }; true }
                 KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down) player.playWhenReady = true; true }
@@ -501,6 +554,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                     if (!tv) false
                     else if (down) {
                         backDown[0] = when {
+                            scrub != null -> { scrubKlaar(false); true }
                             panel != null -> { panel = null; true }
                             locked -> { locked = false; poke(); true }
                             // Alleen bediening verbergen als die echt te zien is (niet tijdens laden of bij een foutmelding)
@@ -513,12 +567,10 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                     if (!controls && panel == null && error == null && !stalled) {
-                        // Bediening verborgen: OK = pauze/play, ◀▶ = 10 s, ▲▼ = bediening tonen
+                        // Bediening verborgen: OK = pauze/play, ▲▼ = bediening tonen (◀▶ = tijdlijn, zie hierboven)
                         if (down) {
                             when (e.keyCode) {
-                                KeyEvent.KEYCODE_DPAD_LEFT -> player.seekTo(maxOf(0, player.currentPosition - 10_000))
-                                KeyEvent.KEYCODE_DPAD_RIGHT -> player.seekTo(player.currentPosition + 10_000)
-                                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {}
+                                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {}
                                 else -> player.playWhenReady = !player.playWhenReady
                             }
                             locked = false
@@ -608,8 +660,8 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                 Text(info.name, color = Color.White, fontSize = if (tv) 30.sp else 24.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val sub = if (video != null) "S${video.season} E${video.episode} • ${video.title}" else info.label.removePrefix(info.name).removePrefix(" · ").ifBlank { null }
                 if (sub != null) Text(sub, color = Color(0xFFCCCCCC), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(10.dp))
-                SeekBar(pos, dur, onTouch = { lastTouch = System.currentTimeMillis() }) { player.seekTo(it); poke() }
+                Spacer(Modifier.height(if (tv) 20.dp else 10.dp))
+                SeekBar(pos, dur, scrub, barFocus, onFocus = { barFocused[0] = it; if (it) barWanted[0] = false }, onTouch = { lastTouch = System.currentTimeMillis() }) { player.seekTo(it); poke() }
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -639,7 +691,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                             item { PlainIcon(Icons.Filled.ChevronLeft, "Minder") { more = false; poke() } }
                         }
                     }
-                    Text("${formatTime(pos)} / ${formatTime(dur)}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text("${formatTime(scrub ?: pos)} / ${formatTime(dur)}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -751,12 +803,17 @@ private fun PlainIcon(
     }
 }
 
-/** Dunne afgeronde tijdbalk: tikken of slepen om te spoelen. */
+/** Dunne afgeronde tijdbalk: tikken of slepen om te spoelen, of met de afstandsbediening erop gaan staan en ◀▶ ([scrub]). */
 @Composable
-private fun SeekBar(pos: Long, dur: Long, onTouch: () -> Unit, onSeek: (Long) -> Unit) {
+private fun SeekBar(pos: Long, dur: Long, scrub: Long?, focus: FocusRequester, onFocus: (Boolean) -> Unit, onTouch: () -> Unit, onSeek: (Long) -> Unit) {
     var drag by remember { mutableStateOf<Float?>(null) }
+    var focused by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { onFocus(false) } }
     BoxWithConstraints(
         Modifier.fillMaxWidth().height(26.dp)
+            .focusRequester(focus)
+            .onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }
+            .focusable()
             .pointerInput(dur) {
                 detectTapGestures { o -> if (dur > 0) onSeek((o.x / size.width * dur).toLong().coerceIn(0, dur)) }
             }
@@ -773,17 +830,23 @@ private fun SeekBar(pos: Long, dur: Long, onTouch: () -> Unit, onSeek: (Long) ->
             },
         contentAlignment = Alignment.CenterStart,
     ) {
-        val f = drag ?: if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
-        val h = if (drag != null) 7.dp else 4.dp
+        val f = drag ?: if (dur > 0) ((scrub ?: pos).toFloat() / dur).coerceIn(0f, 1f) else 0f
+        val kiest = drag != null || scrub != null
+        val h = if (kiest || focused) 7.dp else 4.dp
         Box(Modifier.fillMaxWidth().height(h).background(Color(0x55FFFFFF), RoundedCornerShape(h)))
         Box(Modifier.fillMaxWidth(f).height(h).background(Color.White, RoundedCornerShape(h)))
-        if (drag != null && dur > 0) {
+        if (kiest || focused) {
+            Box(Modifier.offset(x = (maxWidth * f - 10.dp).coerceIn(0.dp, maxWidth - 20.dp)).size(20.dp).background(Color.White, CircleShape))
+        }
+        if (kiest && dur > 0) {
+            // Tijd boven het bolletje
             Text(
-                formatTime((f * dur).toLong()),
+                formatTime(drag?.let { (it * dur).toLong() } ?: scrub ?: pos),
                 color = Color.Black,
-                fontSize = 12.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = (maxWidth * f - 24.dp).coerceAtLeast(0.dp)).background(Color.White, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                maxLines = 1,
+                modifier = Modifier.offset(x = (maxWidth * f - 32.dp).coerceIn(0.dp, maxWidth - 72.dp), y = (-26).dp).background(Color.White, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
     }

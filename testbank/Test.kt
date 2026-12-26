@@ -123,4 +123,18 @@ fun kapotTests(){ println("\n== KAPOTTE ANTWOORDEN, TIJDZONES EN GEHEIMEN")
   val uit=gem.map{ErrorLog.schoon(it)}; val lek=uit.filter{t->listOf("geheim","sleutel123","jan@","piet@","papa99","12.34","2a02","0123456789abcdef","mijnserver","2020").any{it in t.replace("[geheim]","").lowercase()}}; ok("geheimen gaan eruit",lek.isEmpty(),lek)
   ok("nuttige tekst blijft staan",ErrorLog.schoon("HTTP 404 @ Net.getJson:67")=="HTTP 404 @ Net.getJson:67"&&"KeyException" in ErrorLog.schoon("KeyException: Key 5 was already used"),ErrorLog.schoon("HTTP 404 @ Net.getJson:67"))
   ok("internetfout zonder adres",ErrorLog.uitleg(java.net.UnknownHostException("geheim.tv"))=="geen internet, of het adres bestaat niet"); ErrorLog.geheim={emptyList()} }
-fun main(a:Array<String>){ Runtime.getRuntime().addShutdownHook(Thread{procs.forEach{it.destroyForcibly()}}); if("p" in a) partyTests(); if("t" in a) torrentTests(); if("d" in a) dataTests(); if("k" in a) kapotTests(); println("\nFOUT: $bad"); System.exit(if(bad==0)0 else 1) }
+fun spoelTests(){ println("\n== TIJDLIJN MET DE AFSTANDSBEDIENING"); val U=7_200_000L
+  fun s()=com.maluku.luku.player.Spoelen()
+  // Knop vasthouden zoals een tv dat doet: na 400 ms elke 50 ms een herhaling
+  fun vast(x:com.maluku.luku.player.Spoelen,ms:Long,verder:Boolean,p:Long,d:Long):Long?{ x.druk(verder,true,5000,0,p,d); var t=400L; while(t<=ms){ x.druk(verder,false,5000+t,t,p,d); t+=50 }; return x.doel }
+  var x=s(); x.druk(true,true,0,0,60_000,U); ok("1x rechts = 10 s verder, pas bij loslaten",x.los()==70_000L&&x.doel==null&&x.los()==null)
+  x=s(); x.druk(false,true,0,0,60_000,U); ok("1x links = 10 s terug",x.los()==50_000L)
+  x=s(); x.druk(false,true,0,0,4_000,U); ok("niet voor het begin",x.los()==0L)
+  // Met de hand: 10 + 6x10 (0,4 t/m 0,9 s) = 70 s · + 10x20 = 270 s · + 15x30 = 720 s · + 5x60 (3,5 t/m 3,9 s) = 1020 s
+  ok("0,9 s vast = 1:10",vast(s(),900,true,0,U)==70_000L,vast(s(),900,true,0,U)); ok("1,9 s vast = 4:30",vast(s(),1900,true,0,U)==270_000L,vast(s(),1900,true,0,U))
+  ok("3,4 s vast = 12:00",vast(s(),3400,true,0,U)==720_000L,vast(s(),3400,true,0,U)); ok("3,9 s vast = 17:00",vast(s(),3900,true,0,U)==1_020_000L,vast(s(),3900,true,0,U))
+  ok("terug vasthouden gaat even hard",vast(s(),3900,false,3_600_000,U)==2_580_000L,vast(s(),3900,false,3_600_000,U))
+  ok("stopt 10 s voor het einde",vast(s(),60_000,true,0,U)==U-10_000); x=s(); x.druk(true,true,0,0,U-3000,U); ok("bijna klaar: rechts springt niet terug",x.los()==U-3000)
+  ok("lengte onbekend: toch 10 s",s().druk(true,true,0,0,5000,0)==15_000L)
+  x=s(); vast(x,900,true,0,U); x.stop(); x.druk(true,false,6000,1000,0,U); ok("na Terug doet de vastgehouden knop niets meer",x.los()==null); x.druk(true,true,7000,0,0,U); ok("daarna werkt een nieuwe druk weer",x.los()==10_000L) }
+fun main(a:Array<String>){ Runtime.getRuntime().addShutdownHook(Thread{procs.forEach{it.destroyForcibly()}}); if("p" in a) partyTests(); if("t" in a) torrentTests(); if("d" in a) dataTests(); if("k" in a) kapotTests(); if("s" in a) spoelTests(); println("\nFOUT: $bad"); System.exit(if(bad==0)0 else 1) }

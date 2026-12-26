@@ -89,9 +89,10 @@ grep -q ' / 3:00"' /tmp/u.xml && { echo "BEDIENING GING NIET VANZELF WEG"; ziet;
 L=21; R=22; O=23
 toets $R; toets $O; foto tijdlijn-pauze; toets $(keer $L 20); klopt "20x links = begin" 0 0
 toets $R $R $R $R $R; klopt "5x rechts" 50 50; foto tijdlijn; toets $L $L; klopt "2x links" 30 30
-toets 19; toets 20; toets $R; klopt "omhoog, omlaag, 1x rechts" 40 40
+toets 19; toets $R; klopt "omhoog en dan rechts: van de lijn af, tijd blijft staan" 30 30; toets $L; toets 20; toets $R; klopt "omlaag terug op de lijn, 1x rechts" 40 40
 toets $(keer $R 20); klopt "stopt 10 s voor het einde" 170 170; toets $(keer $L 20); klopt "weer naar het begin" 0 0
 vast 106 0.8; klopt "rechts vasthouden" 30 90; toets $(keer $L 20)
+(sleep 1; adb exec-out screencap -p > $S/tijdlijn-tijdens-schuiven.png) & vast 106 2.5; wait $!; toets $(keer $L 20)
 toets $O; sleep 8; toets $R $R $R; toets $O; klopt "3x rechts zonder bediening in beeld" 35 70
 [ "$(speelt)" = 0 ] || { echo "OK OP DE LIJN PAUZEERT NIET"; MIS="$MIS [ok op tijdlijn]"; }
 adb shell am force-stop $P; adb shell wm size reset; adb shell wm density reset; VEEGT=""; sleep 2; start

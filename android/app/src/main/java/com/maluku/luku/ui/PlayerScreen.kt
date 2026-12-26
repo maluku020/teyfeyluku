@@ -532,7 +532,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                         locked = false
                         scrub = spoelen.druk(e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT, e.repeatCount == 0, e.eventTime, e.eventTime - e.downTime, player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET } ?: 0L)
                         poke()
-                    } else scrubKlaar(true)
+                    } else scrubKlaar(!e.isCanceled) // afgebroken (bijv. Home ingedrukt) is geen loslaten
                     return@toets true
                 }
                 if (okToets && opLijn) {

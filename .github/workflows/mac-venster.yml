@@ -12,8 +12,11 @@ permissions:
 
 jobs:
   mac:
-    name: Speler op een echte Mac
-    runs-on: macos-26   # hier is vaker een machine vrij dan op macos-15
+    name: Speler op een echte Mac (${{ matrix.mac }})
+    strategy:
+      fail-fast: false
+      matrix: { mac: [macos-26, macos-15-intel] }   # Macs zijn vaak bezet: twee soorten
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +28,7 @@ jobs:
         run: |
           set -e
           v=3.0.21
-          curl -sSL --retry 4 -o /tmp/vlc.dmg "https://download.videolan.org/pub/videolan/vlc/$v/macosx/vlc-$v-arm64.dmg"
+          curl -sSL --retry 4 -o /tmp/vlc.dmg "https://download.videolan.org/pub/videolan/vlc/$v/macosx/vlc-$v-universal.dmg"
           hdiutil attach /tmp/vlc.dmg -nobrowse -quiet -mountpoint /tmp/vlcmnt; cp -R /tmp/vlcmnt/VLC.app /Applications/; hdiutil detach /tmp/vlcmnt -quiet
           python3 -m venv /tmp/py; /tmp/py/bin/pip -q install imageio-ffmpeg; F=$(/tmp/py/bin/python -c "import imageio_ffmpeg as i; print(i.get_ffmpeg_exe())")
           printf '1\n00:00:00,000 --> 00:04:00,000\nEerste\n' > /tmp/a.srt; printf '1\n00:00:00,000 --> 00:04:00,000\nTweede\n' > /tmp/b.srt
@@ -38,10 +41,10 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew test --tests MacVensterTest --no-daemon 2>&1 | grep -v "^\s*at \(org\.\(junit\|gradle\)\|java\.base\|jdk\.\)"
-      - name: Foto's op branch robot-mac (alleen testbranches)
+      - name: Foto's op branch robot-macos-... (alleen testbranches)
         if: always() && (github.ref == 'refs/heads/controle' || github.ref == 'refs/heads/mac-proef')
         run: |
           mkdir -p /tmp/f && cp -r windows/build/fotos/. /tmp/f/ 2>/dev/null || true
-          cd /tmp/f && git init -q -b robot-mac && git add -A
+          cd /tmp/f && git init -q -b robot-${{ matrix.mac }} && git add -A
           git -c user.name=robot -c user.email=robot@users.noreply.github.com commit -qm "Foto's van de Mac-proef" --allow-empty
-          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} robot-mac
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} robot-${{ matrix.mac }}

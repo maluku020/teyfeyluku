@@ -95,7 +95,7 @@ class MacVensterTest {
         val film = File(System.getenv("MACPROEF"))
         val stream = StreamItem("Proef", "1080p", "Proef", film.toURI().toString().replaceFirst("file:/", "file:///").replaceFirst("file://////", "file:///"), null, null, emptyList(), film.name)
         val info = PlayInfo("movie", "tt1", "tt1", "Proeffilm", null, "Proeffilm")
-        val nav = Nav(Screen.Home)
+        val nav = Nav(Screen.Main())
         Thread {
             application(exitProcessOnExit = false) {
                 LukuWindow(rememberWindowState(width = 1320.dp, height = 820.dp), ::exitApplication) {

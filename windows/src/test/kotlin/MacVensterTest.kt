@@ -139,6 +139,17 @@ class MacVensterTest {
         klik("Volledig scherm"); proef("knop volledig scherm aan", tot(6) { WindowCtl.isFullscreen }); Thread.sleep(1800)
         klik("Terug"); proef("Terug gaat naar het gewone scherm", tot(6) { knoop("Gewoon scherm") != null }); Thread.sleep(1800); stand("na terug")
         val n = w.bounds; proef("venster weer zoals eerst", kotlin.math.abs(n.width - eerst.width) < 4 && kotlin.math.abs(n.height - eerst.height) < 4 && kotlin.math.abs(n.y - eerst.y) < 4, "$eerst -> $n")
+        // Snel uit, in en weer uit: macOS is dan nog aan het schuiven en negeert opdrachten
+        for (pauze in listOf(150L, 500L, 900L)) {
+            scherm { nav.go(Screen.Player(stream, info)) }; tot(8) { WindowCtl.isFullscreen }; Thread.sleep(2500)
+            scherm { nav.back() }; Thread.sleep(pauze); scherm { nav.go(Screen.Player(stream, info)) }; Thread.sleep(pauze); scherm { nav.back() }
+            Thread.sleep(9000); stand("snel $pauze"); proef("snel uit in uit ($pauze ms): gewoon venster", !WindowCtl.isFullscreen && w.bounds.height < w.graphicsConfiguration.bounds.height - 20, w.bounds)
+        }
+        // Gemaximaliseerd venster: na de speler (weg met Esc) weer gemaximaliseerd
+        scherm { WindowCtl.state!!.placement = androidx.compose.ui.window.WindowPlacement.Maximized }; Thread.sleep(2500); val groot = w.bounds; stand("maximaal")
+        scherm { nav.go(Screen.Player(stream, info)) }; proef("maximaal: speler wordt volledig scherm", tot(8) { WindowCtl.isFullscreen }); Thread.sleep(3000)
+        toets(KeyEvent.VK_ESCAPE); proef("Esc gaat terug", tot(6) { knoop("Gewoon scherm") != null }); Thread.sleep(6000); val na = w.bounds; stand("na maximaal")
+        proef("maximaal blijft maximaal", kotlin.math.abs(na.width - groot.width) < 6 && kotlin.math.abs(na.height - groot.height) < 6, "$groot -> $na")
         println("MACPROEF: " + if (fout.isEmpty()) "ALLES GOED" else "FOUT: $fout")
         assertTrue(fout.toString(), fout.isEmpty())
     }

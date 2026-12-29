@@ -71,9 +71,6 @@ fun BackHandler(enabled: Boolean = true, onBack: () -> Unit) {
  * Our own "borderless" full screen. Compose's WindowPlacement.Fullscreen uses Windows' exclusive
  * full-screen mode: the window minimizes as soon as you click on a second monitor, and Esc can get lost.
  * The window is undecorated (own title bar, see Main.kt); full screen = cover the whole monitor.
- *
- * Mac: a window that is just as big as the monitor stays behind the menu bar and the Dock. There we use a normal
- * Mac window and the real macOS full screen (the green button and Ctrl+Cmd+F do the same).
  */
 object WindowCtl {
     var state: WindowState? = null
@@ -84,8 +81,7 @@ object WindowCtl {
     private var savedBounds: java.awt.Rectangle? = null      // before full screen / maximize
     private var fsWasMax = false
 
-    val isMac: Boolean = com.maluku.luku.data.AppDirs.isMac
-    val isFullscreen: Boolean get() = if (isMac) state?.placement == WindowPlacement.Fullscreen else fs.value
+    val isFullscreen: Boolean get() = fs.value
     val isMaximized: Boolean get() = max.value
 
     private fun monitor(w: java.awt.Window): java.awt.Rectangle = w.graphicsConfiguration.bounds
@@ -95,21 +91,7 @@ object WindowCtl {
         return java.awt.Rectangle(b.x + ins.left, b.y + ins.top, b.width - ins.left - ins.right, b.height - ins.top - ins.bottom)
     }
 
-    /** macOS negeert een opdracht zolang het venster nog aan het schuiven is (±1 s). Daarom even nakijken en zo nodig nog eens. */
-    private var macTimer: javax.swing.Timer? = null
-    private fun macFullscreen(on: Boolean) {
-        val w = window as? androidx.compose.ui.awt.ComposeWindow ?: return
-        val doel = if (on) WindowPlacement.Fullscreen else WindowPlacement.Floating
-        macTimer?.stop()
-        state?.placement = doel
-        var keer = 0
-        macTimer = javax.swing.Timer(1_300) {
-            if ((w.placement == WindowPlacement.Fullscreen) == on || ++keer > 4) macTimer?.stop() else w.placement = doel
-        }.apply { start() }
-    }
-
     fun setFullscreen(on: Boolean) {
-        if (isMac) { if (on != isFullscreen) macFullscreen(on); return }
         val w = window ?: return
         if (on == fs.value) return
         if (on) {

@@ -91,23 +91,22 @@ fun LukuWindow(state: WindowState, close: () -> Unit, inhoud: @Composable () -> 
         title = "Teyfey Luku",
         icon = painterResource("icon.png"),
         // Mac: een gewoon Mac-venster. Alleen dat kan echt volledig scherm (zonder menubalk en Dock).
-        undecorated = !WindowCtl.isMac,
+        undecorated = true,
         resizable = true,
         onKeyEvent = { KeyRouter.onWindowKey(it) },
     ) {
         WindowCtl.state = state
         WindowCtl.window = window
         window.minimumSize = java.awt.Dimension(900, 560)
-        if (WindowCtl.isMac) SideEffect { window.rootPane.putClientProperty("apple.awt.windowAppearance", "NSAppearanceNameDarkAqua") } // donkere titelbalk
         LukuTheme {
             val fm = LocalFocusManager.current
             SideEffect { KeyRouter.focusManager = fm }
             Column(Modifier.fillMaxSize().background(Z.bg)) {
-                if (!WindowCtl.isMac && !WindowCtl.isFullscreen) TitleBar(close)
+                if (!WindowCtl.isFullscreen) TitleBar(close)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     inhoud()
                     ToastHost(Modifier.align(Alignment.BottomCenter))
-                    if (!WindowCtl.isMac && !WindowCtl.isFullscreen && !WindowCtl.isMaximized) ResizeGrip(Modifier.align(Alignment.BottomEnd))
+                    if (!WindowCtl.isFullscreen && !WindowCtl.isMaximized) ResizeGrip(Modifier.align(Alignment.BottomEnd))
                 }
             }
         }

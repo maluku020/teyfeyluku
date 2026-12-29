@@ -423,8 +423,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
         Modifier.fillMaxSize().background(Color.Black).testTag("speler") // naamplaatje voor de controle-robot
             .focusRequester(focus).focusable()
             .onPreviewKeyEvent { e ->
-                // Loslaten van spatie/Enter ook hier houden: na een muisklik heeft de pauzeknop de focus en die klikte dan nóg een keer (play en meteen weer pauze)
-                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent panel == null && (e.key == Key.Spacebar || e.key == Key.Enter)
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 poke()
                 if (panel != null) return@onPreviewKeyEvent false
                 when (e.key) {

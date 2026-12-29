@@ -45,11 +45,28 @@ class MacVensterTest {
     private val w get() = WindowCtl.window as JFrame
 
     private fun knopen(): List<SemanticsNode> = scherm {
-        @Suppress("UNCHECKED_CAST")
-        val o = w.javaClass.methods.first { it.name == "getSemanticsOwners" }.invoke(w) as Collection<SemanticsOwner>
+        val o = listOf(eigenaar ?: zoekEigenaar(w).also { eigenaar = it })
         val uit = ArrayList<SemanticsNode>()
         fun loop(n: SemanticsNode) { uit += n; n.children.forEach(::loop) }
         o.forEach { loop(it.rootSemanticsNode) }; uit
+    }
+    /** Compose geeft de knoppen van een echt venster niet zomaar; we zoeken ze op binnen het venster zelf. */
+    private var eigenaar: SemanticsOwner? = null
+    private fun zoekEigenaar(begin: Any): SemanticsOwner {
+        val gezien = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Any, Boolean>()); val rij = ArrayDeque<Any>(); rij += begin
+        while (rij.isNotEmpty() && gezien.size < 60_000) {
+            val x = rij.removeFirst(); if (!gezien.add(x)) continue
+            if (x is SemanticsOwner) return x
+            if (x is Collection<*>) { x.forEach { if (it != null) rij += it }; continue }
+            if (x is Map<*, *>) { (x.keys + x.values).forEach { if (it != null) rij += it }; continue }
+            var c: Class<*>? = x.javaClass
+            if (!c!!.name.startsWith("androidx.compose.ui") && !c.name.startsWith("kotlin.")) continue
+            while (c != null && (c.name.startsWith("androidx.compose.ui") || c.name.startsWith("kotlin."))) {
+                for (v in c.declaredFields) if (!v.type.isPrimitive && !java.lang.reflect.Modifier.isStatic(v.modifiers)) runCatching { v.isAccessible = true; v.get(x)?.let { rij += it } }
+                c = c.superclass
+            }
+        }
+        error("knoppen niet te vinden (${gezien.size} dingen bekeken)")
     }
     private fun naam(n: SemanticsNode) = (n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text })
     private fun knoop(t: String) = knopen().lastOrNull { n -> naam(n).any { it == t || (t.endsWith("*") && t.dropLast(1) in it) } }

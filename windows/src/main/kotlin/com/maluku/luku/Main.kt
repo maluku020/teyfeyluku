@@ -69,7 +69,6 @@ fun main(args: Array<String>) {
     com.maluku.luku.torrent.MacSignals.startWatching()
     application {
         val state = rememberWindowState(width = 1320.dp, height = 820.dp, position = WindowPosition(Alignment.Center))
-        WindowCtl.state = state
         val close = {
             // Kijk je nog? Dan eerst je plek opslaan (anders ging de laatste ±15 s verloren)
             runCatching { com.maluku.luku.ui.PlayerHooks.beforeClose?.invoke() }
@@ -91,21 +90,24 @@ fun LukuWindow(state: WindowState, close: () -> Unit, inhoud: @Composable () -> 
         state = state,
         title = "Teyfey Luku",
         icon = painterResource("icon.png"),
-        undecorated = true,
+        // Mac: een gewoon Mac-venster. Alleen dat kan echt volledig scherm (zonder menubalk en Dock).
+        undecorated = !WindowCtl.isMac,
         resizable = true,
         onKeyEvent = { KeyRouter.onWindowKey(it) },
     ) {
+        WindowCtl.state = state
         WindowCtl.window = window
         window.minimumSize = java.awt.Dimension(900, 560)
+        if (WindowCtl.isMac) SideEffect { window.rootPane.putClientProperty("apple.awt.windowAppearance", "NSAppearanceNameDarkAqua") } // donkere titelbalk
         LukuTheme {
             val fm = LocalFocusManager.current
             SideEffect { KeyRouter.focusManager = fm }
             Column(Modifier.fillMaxSize().background(Z.bg)) {
-                if (!WindowCtl.isFullscreen) TitleBar(close)
+                if (!WindowCtl.isMac && !WindowCtl.isFullscreen) TitleBar(close)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     inhoud()
                     ToastHost(Modifier.align(Alignment.BottomCenter))
-                    if (!WindowCtl.isFullscreen && !WindowCtl.isMaximized) ResizeGrip(Modifier.align(Alignment.BottomEnd))
+                    if (!WindowCtl.isMac && !WindowCtl.isFullscreen && !WindowCtl.isMaximized) ResizeGrip(Modifier.align(Alignment.BottomEnd))
                 }
             }
         }

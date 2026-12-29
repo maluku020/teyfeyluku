@@ -21,13 +21,17 @@ jobs:
     uses: ./.github/workflows/robot.yml
     with: { telefoon: false }
 
+  # Speler op een echte Mac: volledig scherm, klikken en toetsen (de robot hierboven draait op Linux en ziet dat niet).
+  proef:
+    uses: ./.github/workflows/mac-venster.yml
+
   mac:
-    needs: robot
+    needs: [robot, proef]
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15        # Apple-chip (M1/M2/M3/M4)
+          - runner: macos-26        # Apple-chip (M1/M2/M3/M4); op macos-15 was er vaak geen machine vrij
             arch: arm64
             vlc: arm64
           # Intel-Macs: libtorrent4j 2.1.0-39 heeft geen Intel-dylib voor de Mac, dus (nog) geen Intel-versie

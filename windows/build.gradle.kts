@@ -47,6 +47,7 @@ tasks.withType<Test>().configureEach {
     outputs.upToDateWhen { false }
     maxHeapSize = "2g"
     systemProperty("user.home", thuis.absolutePath)
+    systemProperty("apple.awt.application.appearance", "NSAppearanceNameDarkAqua") // net als in Main.kt
     systemProperty("luku.foto", layout.buildDirectory.dir("fotos").get().asFile.absolutePath)
     systemProperty("luku.video", System.getenv("TESTVIDEO") ?: "")
     systemProperty("luku.repo", rootDir.parentFile.absolutePath)

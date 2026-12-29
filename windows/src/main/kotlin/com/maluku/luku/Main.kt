@@ -49,6 +49,7 @@ import com.maluku.luku.ui.Z
 import java.awt.Cursor
 
 fun main(args: Array<String>) {
+    System.setProperty("apple.awt.application.appearance", "NSAppearanceNameDarkAqua") // Mac: donkere titelbalk (moet vóór het eerste venster)
     com.maluku.luku.torrent.MacSignals.snapshot()
     NativeLib.prepare()
     val app = App.instance
@@ -98,7 +99,6 @@ fun LukuWindow(state: WindowState, close: () -> Unit, inhoud: @Composable () -> 
         WindowCtl.state = state
         WindowCtl.window = window
         window.minimumSize = java.awt.Dimension(900, 560)
-        if (WindowCtl.isMac) SideEffect { window.rootPane.putClientProperty("apple.awt.windowAppearance", "NSAppearanceNameDarkAqua") } // donkere titelbalk
         LukuTheme {
             val fm = LocalFocusManager.current
             SideEffect { KeyRouter.focusManager = fm }

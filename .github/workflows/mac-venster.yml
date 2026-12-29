@@ -1,0 +1,47 @@
+name: Mac-proef
+# Proef op een echte Mac met beeldscherm: volledig scherm, muisklikken en toetsen in de speler. Zet niets online.
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [controle, mac-proef]
+    paths: ['windows/**', '.github/workflows/mac-venster.yml']
+
+permissions:
+  contents: write   # alleen voor de foto's van de testbranches (branch robot-mac)
+
+jobs:
+  mac:
+    name: Speler op een echte Mac
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { cache-read-only: false }
+      - name: VLC en proeffilm
+        run: |
+          set -e
+          v=3.0.21
+          curl -sSL --retry 4 -o /tmp/vlc.dmg "https://download.videolan.org/pub/videolan/vlc/$v/macosx/vlc-$v-arm64.dmg"
+          hdiutil attach /tmp/vlc.dmg -nobrowse -quiet -mountpoint /tmp/vlcmnt; cp -R /tmp/vlcmnt/VLC.app /Applications/; hdiutil detach /tmp/vlcmnt -quiet
+          python3 -m venv /tmp/py; /tmp/py/bin/pip -q install imageio-ffmpeg; F=$(/tmp/py/bin/python -c "import imageio_ffmpeg as i; print(i.get_ffmpeg_exe())")
+          printf '1\n00:00:00,000 --> 00:04:00,000\nEerste\n' > /tmp/a.srt; printf '1\n00:00:00,000 --> 00:04:00,000\nTweede\n' > /tmp/b.srt
+          "$F" -v error -f lavfi -i color=c=0x00FF00:s=1920x1080:r=25 -f lavfi -i sine=440 -f lavfi -i sine=660 -i /tmp/a.srt -i /tmp/b.srt -t 240 -map 0 -map 1 -map 2 -map 3 -map 4 \
+            -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 25 -c:a aac -c:s srt -metadata:s:a:0 title=ProefA -metadata:s:a:1 title=ProefB -metadata:s:s:0 title=ProefA -metadata:s:s:1 title=ProefB /tmp/v.mkv
+          system_profiler SPDisplaysDataType | grep -iE 'resolution|looks' || true
+      - name: Proef
+        working-directory: windows
+        env: { MACPROEF: /tmp/v.mkv }
+        run: |
+          set -o pipefail
+          ./gradlew test --tests MacVensterTest --no-daemon 2>&1 | grep -v "^\s*at \(org\.\(junit\|gradle\)\|java\.base\|jdk\.\)"
+      - name: Foto's op branch robot-mac (alleen testbranches)
+        if: always() && (github.ref == 'refs/heads/controle' || github.ref == 'refs/heads/mac-proef')
+        run: |
+          mkdir -p /tmp/f && cp -r windows/build/fotos/. /tmp/f/ 2>/dev/null || true
+          cd /tmp/f && git init -q -b robot-mac && git add -A
+          git -c user.name=robot -c user.email=robot@users.noreply.github.com commit -qm "Foto's van de Mac-proef" --allow-empty
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} robot-mac

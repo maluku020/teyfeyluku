@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.maluku.luku.torrent.NativeLib
@@ -78,27 +79,33 @@ fun main(args: Array<String>) {
             runCatching { app.vlc.release() }
             exitApplication()
         }
-        Window(
-            onCloseRequest = close,
-            state = state,
-            title = "Teyfey Luku",
-            icon = painterResource("icon.png"),
-            undecorated = true,
-            resizable = true,
-            onKeyEvent = { KeyRouter.onWindowKey(it) },
-        ) {
-            WindowCtl.window = window
-            window.minimumSize = java.awt.Dimension(900, 560)
-            LukuTheme {
-                val fm = LocalFocusManager.current
-                SideEffect { KeyRouter.focusManager = fm }
-                Column(Modifier.fillMaxSize().background(Z.bg)) {
-                    if (!WindowCtl.isFullscreen) TitleBar(close)
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        AppRoot()
-                        ToastHost(Modifier.align(Alignment.BottomCenter))
-                        if (!WindowCtl.isFullscreen && !WindowCtl.isMaximized) ResizeGrip(Modifier.align(Alignment.BottomEnd))
-                    }
+        LukuWindow(state, close) { AppRoot() }
+    }
+}
+
+/** Het venster van de app (los, zodat de proef op een echte Mac precies hetzelfde venster gebruikt). */
+@Composable
+fun LukuWindow(state: WindowState, close: () -> Unit, inhoud: @Composable () -> Unit) {
+    Window(
+        onCloseRequest = close,
+        state = state,
+        title = "Teyfey Luku",
+        icon = painterResource("icon.png"),
+        undecorated = true,
+        resizable = true,
+        onKeyEvent = { KeyRouter.onWindowKey(it) },
+    ) {
+        WindowCtl.window = window
+        window.minimumSize = java.awt.Dimension(900, 560)
+        LukuTheme {
+            val fm = LocalFocusManager.current
+            SideEffect { KeyRouter.focusManager = fm }
+            Column(Modifier.fillMaxSize().background(Z.bg)) {
+                if (!WindowCtl.isFullscreen) TitleBar(close)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    inhoud()
+                    ToastHost(Modifier.align(Alignment.BottomCenter))
+                    if (!WindowCtl.isFullscreen && !WindowCtl.isMaximized) ResizeGrip(Modifier.align(Alignment.BottomEnd))
                 }
             }
         }

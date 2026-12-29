@@ -4,7 +4,7 @@ on:
   workflow_call:
   workflow_dispatch:
   push:
-    branches: [controle, mac-proef]
+    branches: [controle, mac-proef, mac-oud]
     paths: ['windows/**', '.github/workflows/mac-venster.yml']
 
 permissions:
@@ -42,9 +42,9 @@ jobs:
           set -o pipefail
           ./gradlew test --tests MacVensterTest --no-daemon 2>&1 | grep -v "^\s*at \(org\.\(junit\|gradle\)\|java\.base\|jdk\.\)"
       - name: Foto's op branch robot-macos-... (alleen testbranches)
-        if: always() && (github.ref == 'refs/heads/controle' || github.ref == 'refs/heads/mac-proef')
+        if: always() && (github.ref == 'refs/heads/controle' || github.ref == 'refs/heads/mac-proef' || github.ref == 'refs/heads/mac-oud')
         run: |
           mkdir -p /tmp/f && cp -r windows/build/fotos/. /tmp/f/ 2>/dev/null || true
-          cd /tmp/f && git init -q -b robot-${{ matrix.mac }} && git add -A
+          cd /tmp/f && git init -q -b robot-${{ matrix.mac }}${{ github.ref == 'refs/heads/mac-oud' && '-oud' || '' }} && git add -A
           git -c user.name=robot -c user.email=robot@users.noreply.github.com commit -qm "Foto's van de Mac-proef" --allow-empty
-          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} robot-${{ matrix.mac }}
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} robot-${{ matrix.mac }}${{ github.ref == 'refs/heads/mac-oud' && '-oud' || '' }}

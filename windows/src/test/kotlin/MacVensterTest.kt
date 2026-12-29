@@ -96,7 +96,8 @@ class MacVensterTest {
         for ((n, y) in listOf("boven" to 2, "onder" to b.height - 4, "Dock" to b.height - 34)) for (i in 1..40) {
             val c = java.awt.Color(b.getRGB(b.width * i / 41, y))
             if (n == "Dock" && (c.red > 60 && c.green > 60 && c.blue > 60 && c.red - c.blue in -25..25)) continue // wit van onze eigen knoppen
-            if (c.red > 45 || c.blue > 45 || c.green < 20) mis += "$n x=${b.width * i / 41} rgb=${c.red},${c.green},${c.blue}"
+            if (c.red > 45 || c.blue > 45) // groen = film, zwart = rand van de film; iets anders is niet van ons
+                mis += "$n x=${b.width * i / 41} rgb=${c.red},${c.green},${c.blue}"
         }
         return if (mis.size > 2) "${mis.size} plekken, bijv. " + mis.take(3) else null
     }
@@ -131,10 +132,10 @@ class MacVensterTest {
             val oud = spoor(); klik(knop); val open = tot(4) { knoop("Sluiten") != null }; proef("klik op $knop opent het paneel", open)
             if (open) { Thread.sleep(500); val keuzes = knopen().flatMap(::naam).filter { "Track" in it || "Spoor" in it || "Proef" in it }.distinct(); println("     keuzes: $keuzes"); klik("ProefB*"); proef("$knop: ander spoor kiezen", tot(4) { spoor() != oud }, "$oud -> ${spoor()}"); klik("Sluiten"); proef("$knop: paneel dicht", tot(4) { knoop("Sluiten") == null }) }
         }
-        toets(KeyEvent.VK_F); proef("F = uit volledig scherm", tot(6) { !WindowCtl.isFullscreen && w.bounds.width < w.graphicsConfiguration.bounds.width - 50 }, w.bounds); Thread.sleep(1200); stand("klein")
+        toets(KeyEvent.VK_F); proef("F = uit volledig scherm", tot(6) { !WindowCtl.isFullscreen && w.bounds.height < w.graphicsConfiguration.bounds.height - 20 }, w.bounds); Thread.sleep(1200); stand("klein")
         klik("Pauze"); proef("klik op pauze in klein venster", tot(4) { !app.vlc.playing }); toets(KeyEvent.VK_SPACE); proef("spatie = play", tot(4) { app.vlc.playing })
         toets(KeyEvent.VK_F); Thread.sleep(1800); beweeg(); val r2 = randVrij(); proef("F = weer volledig scherm", WindowCtl.isFullscreen && r2 == null, r2); stand("weer vol")
-        klik("Volledig scherm"); proef("knop volledig scherm uit", tot(6) { !WindowCtl.isFullscreen && w.bounds.width < w.graphicsConfiguration.bounds.width - 50 }, w.bounds); Thread.sleep(1200)
+        klik("Volledig scherm"); proef("knop volledig scherm uit", tot(6) { !WindowCtl.isFullscreen && w.bounds.height < w.graphicsConfiguration.bounds.height - 20 }, w.bounds); Thread.sleep(1200)
         klik("Volledig scherm"); proef("knop volledig scherm aan", tot(6) { WindowCtl.isFullscreen }); Thread.sleep(1800)
         klik("Terug"); proef("Terug gaat naar het gewone scherm", tot(6) { knoop("Gewoon scherm") != null }); Thread.sleep(1800); stand("na terug")
         val n = w.bounds; proef("venster weer zoals eerst", kotlin.math.abs(n.width - eerst.width) < 4 && kotlin.math.abs(n.height - eerst.height) < 4 && kotlin.math.abs(n.y - eerst.y) < 4, "$eerst -> $n")

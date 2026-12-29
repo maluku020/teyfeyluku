@@ -97,18 +97,23 @@ object WindowCtl {
 
     /** macOS negeert een opdracht zolang het venster nog aan het schuiven is (±1 s). Daarom even nakijken en zo nodig nog eens. */
     private var macTimer: javax.swing.Timer? = null
-    private var macBefore = WindowPlacement.Floating // gewoon of gemaximaliseerd, zoals vóór volledig scherm
+    private var macWasMax = false // gemaximaliseerd vóór volledig scherm? Dan daarna weer
     private fun macFullscreen(on: Boolean) {
         val w = window as? androidx.compose.ui.awt.ComposeWindow ?: return
         val s = state ?: return
         // De nieuwste opdracht telt: een oude timer mag daarna nooit meer iets terugzetten (snel speler uit, in en weer uit)
         macTimer?.stop()
-        if (on && s.placement != WindowPlacement.Fullscreen) macBefore = s.placement
-        val doel = if (on) WindowPlacement.Fullscreen else macBefore
+        if (on && s.placement == WindowPlacement.Maximized) macWasMax = true
+        val doel = if (on) WindowPlacement.Fullscreen else WindowPlacement.Floating
         if (on != isFullscreen) s.placement = doel
         var keer = 0
         macTimer = javax.swing.Timer(1_300) {
-            if ((w.placement == WindowPlacement.Fullscreen) == on || ++keer > 4) macTimer?.stop() else { s.placement = doel; w.placement = doel }
+            val klaar = (w.placement == WindowPlacement.Fullscreen) == on
+            if (klaar || ++keer > 4) {
+                macTimer?.stop()
+                // Pas maximaal maken als het volledige scherm helemaal weg is; tegelijk gaf een venster achter de menubalk
+                if (klaar && !on && macWasMax) { macWasMax = false; s.placement = WindowPlacement.Maximized }
+            } else { s.placement = doel; w.placement = doel }
         }.apply { start() }
     }
 
